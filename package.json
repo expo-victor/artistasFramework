@@ -1,0 +1,16 @@
+{
+  "name": "artistasFramework",
+  "type": "module",
+  "version": "1.0",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "astro": "astro",
+    "start": "node ./dist/server/entry.mjs"
+  },
+  "dependencies": {
+    "@astrojs/node": "^9.4.6",
+    "astro": "^5.14.3"
+  }
+}

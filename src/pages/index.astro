@@ -1,0 +1,1959 @@
+---
+import { readEvents } from "../server/agendaStore";
+
+const currentYear = new Date().getFullYear();
+const heroImage =
+	"https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=1400&q=80";
+const heroImageAlt = "Imagen principal del artista";
+const bioImages = [
+	{
+		src: "https://images.unsplash.com/photo-1501386761578-eac5c94b800a?auto=format&fit=crop&w=1400&q=80",
+		alt: "Retrato editorial del artista.",
+		caption: "Sesion de prensa · Ciudad, anio.",
+	},
+	{
+		src: "https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1400&q=80",
+		alt: "Actuacion en directo en auditorio.",
+		caption: "Concierto en vivo · Festival internacional.",
+	},
+	{
+		src: "https://images.unsplash.com/photo-1459749411175-04bf5292ceea?auto=format&fit=crop&w=1400&q=80",
+		alt: "Escenario iluminado durante una gira.",
+		caption: "Gira de temporada · Produccion escenica.",
+	},
+];
+
+const awards = [
+	{
+		image: "https://images.unsplash.com/photo-1565035010268-a3816f98589a?auto=format&fit=crop&w=1200&q=80",
+		alt: "Trofeo sobre escenario",
+		year: "2022",
+		title: "Premio o reconocimiento 01",
+		description: "Describe aqui un premio importante del artista.",
+	},
+	{
+		image: "https://images.unsplash.com/photo-1531058020387-3be344556be6?auto=format&fit=crop&w=1200&q=80",
+		alt: "Reconocimiento de industria",
+		year: "2024",
+		title: "Premio o reconocimiento 02",
+		description: "Espacio para destacar logros recientes.",
+	},
+	{
+		image: "https://images.unsplash.com/photo-1521336575822-6da63fb45455?auto=format&fit=crop&w=1200&q=80",
+		alt: "Escenario y galardon",
+		year: "2025",
+		title: "Nominacion o hito internacional",
+		description: "Incluye aqui datos de impacto y contexto.",
+	},
+];
+
+const discography = [
+	{
+		title: "Album 01",
+		year: 2018,
+		label: "Sello / distribucion",
+		cover: "https://images.unsplash.com/photo-1511379938547-c1f69419868d?auto=format&fit=crop&w=800&q=80",
+		alt: "Portada de album",
+		description: "Texto de ejemplo para resumir concepto, sonido y colaboraciones.",
+		links: [
+			{ label: "Spotify", url: "https://open.spotify.com" },
+			{ label: "Apple Music", url: "https://music.apple.com" },
+		],
+	},
+	{
+		title: "Album 02",
+		year: 2021,
+		label: "Sello / distribucion",
+		cover: "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=800&q=80",
+		alt: "Portada de album",
+		description: "Espacio para explicar la evolucion artistica del proyecto.",
+		links: [
+			{ label: "Spotify", url: "https://open.spotify.com" },
+			{ label: "Apple Music", url: "https://music.apple.com" },
+		],
+	},
+	{
+		title: "Album 03",
+		year: 2025,
+		label: "Sello / distribucion",
+		cover: "https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=800&q=80",
+		alt: "Portada de album",
+		description: "Plantilla para presentar el lanzamiento mas reciente.",
+		links: [
+			{ label: "Spotify", url: "https://open.spotify.com" },
+			{ label: "Apple Music", url: "https://music.apple.com" },
+		],
+	},
+];
+
+const fallbackEventImage =
+	"https://images.unsplash.com/photo-1524230572899-a752b3835840?auto=format&fit=crop&w=1400&q=80";
+
+const parseAgendaDate = (dateStr: string, timeStr?: string) => {
+	if (!dateStr) return null;
+	const [year, month, day] = dateStr.split("-").map(Number);
+	if (!year || !month || !day) return null;
+	const [hour = 0, minute = 0] = (timeStr ?? "").split(":").map(Number);
+	return new Date(year, month - 1, day, hour || 0, minute || 0);
+};
+
+const formatMonthShort = (date?: Date | null) =>
+	date
+		?.toLocaleDateString("es-ES", { month: "short" })
+		.replace(".", "")
+		.toUpperCase();
+
+const formatLongDate = (date?: Date | null) =>
+	date
+		? date.toLocaleDateString("es-ES", {
+				weekday: "long",
+				day: "numeric",
+				month: "long",
+				year: "numeric",
+		  })
+		: "Fecha por confirmar";
+
+const normalizeLocation = (value?: string | null) => {
+	const trimmed = value?.trim() ?? "";
+	if (!trimmed) {
+		return { venue: "", city: "", summary: "" };
+	}
+
+	const parts = trimmed.split(",").map((part) => part.trim()).filter(Boolean);
+	if (parts.length === 0) {
+		return { venue: "", city: "", summary: "" };
+	}
+
+	if (parts.length === 1) {
+		return { venue: parts[0], city: "", summary: parts[0] };
+	}
+
+	const venue = parts[0];
+	const city = parts.slice(1).join(", ");
+	return {
+		venue,
+		city,
+		summary: city || venue,
+	};
+};
+
+const storedAgendaData = (await readEvents()).filter((event) => Boolean(event?.title));
+
+const agendaEvents = storedAgendaData
+	.map((event) => {
+		const title = event.title?.trim() || "Evento por confirmar";
+		const dateObj = parseAgendaDate(event.date, event.time);
+		const longDate = formatLongDate(dateObj);
+		const shortDate = dateObj
+			? dateObj.toLocaleDateString("es-ES", { day: "2-digit", month: "short" }).replace(".", "")
+			: "";
+		const timeLabel =
+			dateObj && event.time
+				? dateObj.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })
+				: event.time?.trim() ?? "";
+		const { city, venue, summary } = normalizeLocation(event.location);
+
+		return {
+			...event,
+			title,
+			image: event.image?.trim() || fallbackEventImage,
+			description: event.description?.trim() ?? "",
+			location: event.location?.trim() ?? "",
+			city,
+			venue,
+			locationSummary: summary,
+			locationDetail: [venue, city].filter(Boolean).join(" · "),
+			dateObj,
+			dayLabel: dateObj ? String(dateObj.getDate()).padStart(2, "0") : "--",
+			monthLabel: formatMonthShort(dateObj) ?? "",
+			longDate,
+			shortDate,
+			timeLabel,
+		};
+	})
+	.sort((a, b) => {
+		const aTime = a.dateObj?.getTime();
+		const bTime = b.dateObj?.getTime();
+
+		if (typeof aTime === "number" && typeof bTime === "number") {
+			return aTime - bTime;
+		}
+		if (typeof aTime === "number") return -1;
+		if (typeof bTime === "number") return 1;
+		return a.title.localeCompare(b.title);
+	});
+
+const today = new Date();
+today.setHours(0, 0, 0, 0);
+
+const upcomingEvents = agendaEvents.filter((event) => {
+	const timestamp = event.dateObj?.getTime();
+	return typeof timestamp === "number" && timestamp >= today.getTime();
+});
+
+const nextAgendaEvent = upcomingEvents[0] ?? agendaEvents[0] ?? null;
+
+const heroNextEventText = nextAgendaEvent
+	? buildHeroLine(nextAgendaEvent)
+	: "Consulta la agenda para conocer la próxima fecha confirmada.";
+
+function buildHeroLine(event: (typeof agendaEvents)[number]) {
+	const details = [
+		event.shortDate,
+		event.timeLabel,
+		event.locationDetail || event.locationSummary || event.city || event.venue,
+	].filter(Boolean);
+
+	return details.length ? `${event.title} · ${details.join(" · ")}` : event.title;
+}
+
+const platformIconSrc: Record<string, string> = {
+	Spotify: "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6/svgs/brands/spotify.svg",
+	"Apple Music": "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6/svgs/brands/apple.svg",
+	default: "https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6/svgs/solid/music.svg",
+};
+
+const promoterContacts = [
+	{
+		label: "Booking · Espana",
+		name: "Nombre Apellido",
+		contacts: [{ value: "+34 600 000 000", href: "tel:+34600000000" }],
+	},
+	{
+		label: "Booking · Europa",
+		name: "Nombre Apellido",
+		contacts: [{ value: "booking-eu@tu-dominio.com", href: "mailto:booking-eu@tu-dominio.com" }],
+	},
+	{
+		label: "Booking · Americas",
+		name: "Nombre Apellido",
+		contacts: [{ value: "booking-us@tu-dominio.com", href: "mailto:booking-us@tu-dominio.com" }],
+	},
+	{
+		label: "Booking · Resto del mundo",
+		name: "Nombre Apellido",
+		contacts: [{ value: "booking@tu-dominio.com", href: "mailto:booking@tu-dominio.com" }],
+	},
+];
+
+---
+
+<html lang="es">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link rel="stylesheet" href="/styles/color-palette.css" />
+		<meta name="viewport" content="width=device-width" />
+		<meta name="generator" content="Artist Website Framework" />
+		<title>Nombre del Artista | Sitio Oficial</title>
+		<meta
+			name="description"
+			content="Plantilla base para sitio oficial de artista: biografia, agenda, trayectoria, reconocimientos y discografia."
+		/>
+		<meta property="og:url" content="https://tu-dominio.com" />
+		<meta property="og:type" content="website" />
+		<meta property="og:title" content="Nombre del Artista | Sitio Oficial" />
+		<meta
+			property="og:description"
+			content="Plantilla base para sitio oficial de artista: biografia, agenda, trayectoria, reconocimientos y discografia."
+		/>
+		<meta
+			property="og:image"
+			content="https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=1400&q=80"
+		/>
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta property="twitter:domain" content="tu-dominio.com" />
+		<meta property="twitter:url" content="https://tu-dominio.com" />
+		<meta name="twitter:title" content="Nombre del Artista | Sitio Oficial" />
+		<meta
+			name="twitter:description"
+			content="Plantilla base para sitio oficial de artista: biografia, agenda, trayectoria, reconocimientos y discografia."
+		/>
+		<meta
+			name="twitter:image"
+			content="https://images.unsplash.com/photo-1493225457124-a3eb161ffa5f?auto=format&fit=crop&w=1400&q=80"
+		/>
+		<style>
+			:root {
+			}
+
+			* {
+				box-sizing: border-box;
+				scroll-behavior: smooth;
+			}
+
+			body {
+				margin: 0;
+				font-family: var(--font-sans);
+				background: var(--bg);
+				color: var(--text);
+				line-height: 1.7;
+				scroll-behavior: smooth;
+			}
+
+			a {
+				color: inherit;
+				text-decoration: none;
+			}
+
+			.sr-only {
+				position: absolute;
+				width: 1px;
+				height: 1px;
+				padding: 0;
+				margin: -1px;
+				overflow: hidden;
+				clip: rect(0, 0, 0, 0);
+				white-space: nowrap;
+				border: 0;
+			}
+
+			img {
+				display: block;
+				max-width: 100%;
+				height: auto;
+				border-radius: 12px;
+			}
+
+			header {
+				padding: 1.5rem 0 3.5rem;
+				border-bottom: 1px solid var(--border);
+				background: var(--bg);
+			}
+
+		.container {
+			width: min(1120px, 100%);
+			margin: 0 auto;
+			padding: 0 clamp(1rem, 4vw, 2rem);
+			box-sizing: border-box;
+		}
+
+		.top-bar {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 1.5rem;
+			flex-wrap: wrap;
+			position: relative;
+		}
+
+			.brand {
+				font-family: var(--font-serif);
+				font-size: 1.35rem;
+				font-weight: 600;
+				letter-spacing: 0.06em;
+				text-transform: uppercase;
+			}
+
+		nav ul {
+			display: flex;
+			gap: clamp(1rem, 3vw, 2.4rem);
+			margin: 0;
+			padding: 0;
+			list-style: none;
+			font-size: 0.95rem;
+			color: var(--muted);
+		}
+
+		.nav-toggle {
+			display: none;
+			border: 1px solid var(--border);
+			background: var(--bg);
+			color: inherit;
+			width: 44px;
+			height: 44px;
+			border-radius: 10px;
+			align-items: center;
+			justify-content: center;
+			cursor: pointer;
+			position: absolute;
+			top: 0.35rem;
+			right: clamp(1rem, 4vw, 2rem);
+			transition: border-color 160ms ease, background 160ms ease;
+		}
+
+		.nav-toggle-bar,
+		.nav-toggle-bar::before,
+		.nav-toggle-bar::after {
+			display: block;
+			width: 18px;
+			height: 2px;
+			background: var(--text);
+			position: relative;
+			transition: transform 160ms ease, opacity 160ms ease;
+		}
+
+		.nav-toggle-bar::before,
+		.nav-toggle-bar::after {
+			content: "";
+			position: absolute;
+			left: 0;
+		}
+
+		.nav-toggle-bar::before {
+			top: -6px;
+		}
+
+		.nav-toggle-bar::after {
+			top: 6px;
+		}
+
+		.nav-toggle[aria-expanded="true"] .nav-toggle-bar {
+			background: transparent;
+		}
+
+		.nav-toggle[aria-expanded="true"] .nav-toggle-bar::before {
+			transform: translateY(6px) rotate(45deg);
+		}
+
+		.nav-toggle[aria-expanded="true"] .nav-toggle-bar::after {
+			transform: translateY(-6px) rotate(-45deg);
+		}
+
+			nav a {
+				padding-bottom: 0.35rem;
+				border-bottom: 2px solid transparent;
+				transition: border-color 160ms ease, color 160ms ease;
+			}
+
+			nav a:hover,
+			nav a:focus-visible {
+				border-color: var(--accent);
+				color: var(--accent-dark);
+			}
+
+			.hero {
+				display: grid;
+				grid-template-columns: minmax(0, 520px) minmax(0, 1fr);
+				gap: clamp(2rem, 6vw, 4.5rem);
+				align-items: center;
+				padding-top: clamp(2.5rem, 6vw, 4rem);
+			}
+
+			.hero-body {
+				display: grid;
+				gap: 1.5rem;
+			}
+
+			.hero-kicker {
+				display: inline-flex;
+				align-items: center;
+				gap: 0.6rem;
+				font-size: 0.85rem;
+				letter-spacing: 0.14em;
+				text-transform: uppercase;
+				color: var(--accent);
+			}
+
+			.hero-kicker::before {
+				content: "";
+				width: 32px;
+				height: 2px;
+				background: var(--accent);
+			}
+
+			h1 {
+				margin: 0;
+				font-family: var(--font-serif);
+				font-size: clamp(3.2rem, 7vw, 4.8rem);
+				line-height: 1.05;
+				font-weight: 600;
+			}
+
+			.hero-body p {
+				margin: 0;
+				max-width: 52ch;
+				font-size: 1.05rem;
+				color: var(--muted);
+			}
+
+		.hero-image {
+			position: relative;
+			margin: 0;
+			border-radius: 16px;
+			overflow: hidden;
+			min-height: clamp(22rem, 55vw, 32rem);
+			box-shadow: 0 28px 68px rgba(0, 0, 0, 0.18);
+		}
+
+		.hero-image img {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			transform: scale(1.02);
+		}
+
+			.hero-image figcaption {
+				position: absolute;
+				left: 1.4rem;
+				bottom: 1.2rem;
+				padding: 0.45rem 0.75rem;
+				background: rgba(20, 19, 18, 0.55);
+				color: #f6f6f6;
+				font-size: 0.86rem;
+				border-radius: 999px;
+				backdrop-filter: blur(6px);
+			}
+
+			.hero-milestones {
+				display: grid;
+				gap: 1.2rem;
+				margin: 0;
+				padding: 0;
+				list-style: none;
+				font-size: 0.95rem;
+			}
+
+			.hero-milestones li {
+				display: grid;
+				gap: 0.45rem;
+				border-left: 2px solid var(--border);
+				padding: 0.4rem 0 0.4rem 1.2rem;
+			}
+
+			.hero-milestones strong {
+				font-size: 0.82rem;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				font-weight: 600;
+				color: var(--accent);
+			}
+
+			.hero-milestones span {
+				color: var(--muted);
+			}
+
+			.hero-milestones a {
+				color: var(--accent-dark);
+				text-decoration: underline;
+				text-decoration-thickness: 1px;
+			}
+
+			.hero-actions {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 1rem;
+			}
+
+			.button {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				padding: 0.75rem 1.6rem;
+				font-weight: 600;
+				font-size: 0.95rem;
+				border-radius: 4px;
+				border: 1px solid var(--accent);
+				color: var(--accent-dark);
+				background: transparent;
+				transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+			}
+
+			.button-primary {
+				background: var(--accent);
+				color: #fffdfd;
+				border-color: transparent;
+			}
+
+			.button-primary:hover,
+			.button-primary:focus-visible {
+				background: var(--accent-dark);
+			}
+
+			main {
+				padding-bottom: 4rem;
+			}
+
+			section {
+				padding: clamp(3rem, 8vw, 4.6rem) 0;
+			}
+
+			.section-header {
+				margin-bottom: clamp(1.5rem, 4vw, 2rem);
+			}
+
+			.section-header h2 {
+				margin: 0;
+				font-family: var(--font-serif);
+				font-size: clamp(2.2rem, 5vw, 3rem);
+			}
+
+			.section-header p {
+				margin: 0.6rem 0 0;
+				max-width: 58ch;
+				color: var(--muted);
+			}
+ 
+			.agenda-layout {
+				display: grid;
+				gap: clamp(2rem, 5vw, 3rem);
+			}
+
+			.agenda-intro {
+				display: grid;
+				gap: clamp(1rem, 3vw, 1.6rem);
+				padding: clamp(1.8rem, 4vw, 2.4rem);
+				border-radius: 22px;
+				border: 1px solid rgba(177, 33, 43, 0.22);
+				background: linear-gradient(135deg, rgba(177, 33, 43, 0.08), rgba(177, 33, 43, 0.02));
+			}
+
+			.agenda-note {
+				margin: 0;
+				color: var(--muted);
+				line-height: 1.6;
+				max-width: 65ch;
+			}
+
+			.agenda-actions {
+				display: flex;
+				flex-wrap: wrap;
+				gap: 0.8rem;
+				align-items: center;
+			}
+
+			.agenda-actions .button {
+				border-color: rgba(177, 33, 43, 0.22);
+				background: rgba(177, 33, 43, 0.08);
+				color: var(--accent-dark);
+			}
+
+			.agenda-actions .button-primary {
+				background: var(--accent);
+				color: #fff;
+				border-color: transparent;
+			}
+
+			.agenda-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+				gap: clamp(1.4rem, 3vw, 2.4rem);
+			}
+
+			.agenda-card {
+				display: flex;
+				flex-direction: column;
+				background: #fff;
+				border-radius: 24px;
+				overflow: hidden;
+				min-height: 100%;
+				border: 1px solid rgba(20, 19, 18, 0.08);
+				box-shadow: 0 24px 40px rgba(20, 19, 18, 0.12);
+				transition: transform 160ms ease, box-shadow 160ms ease;
+			}
+
+			.agenda-card:hover,
+			.agenda-card:focus-within {
+				transform: translateY(-6px);
+				box-shadow: 0 30px 50px rgba(20, 19, 18, 0.16);
+			}
+
+			.agenda-card-media {
+				position: relative;
+				aspect-ratio: 4 / 3;
+				overflow: hidden;
+				margin: 0;
+			}
+
+			.agenda-card-media img {
+				width: 100%;
+				height: 100%;
+				object-fit: cover;
+				border-radius: 0;
+			}
+
+			.agenda-card-date {
+				position: absolute;
+				bottom: 16px;
+				left: 16px;
+				display: inline-flex;
+				flex-direction: column;
+				align-items: center;
+				gap: 0.1rem;
+				padding: 0.45rem 0.8rem;
+				border-radius: 14px;
+				background: rgba(0, 0, 0, 0.75);
+				color: #fff;
+				font-weight: 600;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				box-shadow: 0 16px 32px rgba(0, 0, 0, 0.25);
+			}
+
+			.agenda-card-day {
+				font-size: 1.35rem;
+				line-height: 1;
+			}
+
+			.agenda-card-month {
+				font-size: 0.78rem;
+				line-height: 1;
+			}
+
+			.agenda-card-content {
+				display: grid;
+				gap: 0.75rem;
+				padding: clamp(1.6rem, 4vw, 2rem);
+			}
+
+			.agenda-card-city {
+				margin: 0;
+				font-size: 0.86rem;
+				text-transform: uppercase;
+				letter-spacing: 0.1em;
+				color: var(--accent-dark);
+				font-weight: 600;
+			}
+
+			.agenda-card-title {
+				margin: 0;
+				font-family: var(--font-serif);
+				font-size: clamp(1.35rem, 3vw, 1.7rem);
+				line-height: 1.25;
+			}
+
+			.agenda-card-meta {
+				margin: 0;
+				color: var(--muted);
+				font-size: 0.95rem;
+			}
+
+			.agenda-card-description {
+				margin: 0;
+				color: var(--text);
+				font-size: 0.98rem;
+			}
+
+		.agenda-empty {
+			border-radius: 20px;
+			border: 1px dashed rgba(177, 33, 43, 0.32);
+			padding: clamp(1.7rem, 4.6vw, 2.4rem);
+			color: var(--muted);
+			background: rgba(177, 33, 43, 0.04);
+			font-size: 0.96rem;
+			text-align: center;
+		}
+
+	@media (max-width: 720px) {
+		.bio-layout {
+			grid-template-columns: 1fr;
+		}
+
+		.bio-visual {
+			width: min(420px, 100%);
+			margin: 0 auto;
+		}
+
+		.bio-gallery {
+			flex-wrap: nowrap;
+			justify-content: flex-start;
+			overflow-x: auto;
+			gap: 0.5rem;
+			padding-bottom: 0.3rem;
+			scroll-snap-type: x proximity;
+			-webkit-overflow-scrolling: touch;
+		}
+
+		.bio-gallery::-webkit-scrollbar {
+			display: none;
+		}
+
+		.bio-thumb {
+			flex: 0 0 68px;
+			scroll-snap-align: center;
+		}
+
+		.contact-panel {
+			grid-template-columns: 1fr;
+		}
+
+			.timeline {
+				border-left: none;
+			}
+
+			.timeline li {
+				padding-left: 0;
+			}
+
+			.timeline li::before {
+				display: none;
+			}
+		}
+
+			@media (min-width: 720px) {
+				.agenda-intro {
+					grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+					align-items: center;
+				}
+
+				.agenda-actions {
+					justify-content: flex-end;
+				}
+			}
+
+			.bio-layout {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+				gap: clamp(2rem, 6vw, 3.5rem);
+				align-items: start;
+			}
+
+		.bio-text {
+			display: grid;
+			gap: 1.2rem;
+		}
+
+		.bio-text p {
+			margin: 0;
+			color: var(--text);
+			text-align: justify;
+		}
+
+		.bio-text-toggle {
+			display: inline-flex;
+			gap: 0.5rem;
+			align-items: center;
+		}
+
+		.bio-text-toggle button {
+			border: 1px solid rgba(177, 33, 43, 0.35);
+			background: rgba(177, 33, 43, 0.08);
+			color: var(--accent-dark);
+			padding: 0.45rem 0.9rem;
+			border-radius: 999px;
+			font-weight: 600;
+			font-size: 0.78rem;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			cursor: pointer;
+			transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+		}
+
+		.bio-text-toggle button[aria-pressed="true"] {
+			background: var(--accent);
+			border-color: var(--accent);
+			color: #fff;
+		}
+
+		.bio-text-content {
+			display: grid;
+			gap: 1.2rem;
+		}
+
+		.bio-text-content[hidden] {
+			display: none;
+		}
+
+	.bio-media {
+		position: relative;
+		border: 1px solid var(--border);
+		border-radius: 16px;
+		overflow: hidden;
+		min-height: clamp(24rem, 48vw, 32rem);
+		background: var(--bg-muted);
+		box-shadow: 0 28px 60px rgba(0, 0, 0, 0.14);
+		width: 100%;
+	}
+
+		.bio-media img {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			transform: scale(1.02);
+		}
+
+	.bio-visual {
+		display: grid;
+		gap: 0.9rem;
+		align-content: start;
+		justify-items: center;
+	}
+
+	.bio-gallery {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.6rem;
+		justify-content: center;
+	}
+
+		.bio-thumb {
+			border: 1px solid rgba(20, 19, 18, 0.16);
+			border-radius: 12px;
+			width: 72px;
+			height: 72px;
+			padding: 0;
+			background: rgba(255, 255, 255, 0.9);
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			overflow: hidden;
+			cursor: pointer;
+			transition: transform 140ms ease, box-shadow 180ms ease, border-color 180ms ease;
+		}
+
+		.bio-thumb img {
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			display: block;
+		}
+
+	.bio-thumb:hover,
+	.bio-thumb:focus-visible {
+		transform: translateY(-2px);
+		box-shadow: 0 10px 20px rgba(0, 0, 0, 0.18);
+		border-color: rgba(177, 33, 43, 0.4);
+	}
+
+	.bio-thumb:focus-visible {
+		outline: 2px solid var(--accent);
+		outline-offset: 2px;
+	}
+
+		.bio-thumb[aria-pressed="true"] {
+			border-color: var(--accent);
+			box-shadow: 0 12px 24px rgba(177, 33, 43, 0.25);
+		}
+
+		.bio-caption[hidden] {
+			display: none;
+		}
+
+		.bio-text-toggle {
+			display: inline-flex;
+			gap: 0.5rem;
+			align-items: center;
+		}
+
+		.bio-text-toggle button {
+			border: 1px solid rgba(177, 33, 43, 0.35);
+			background: rgba(177, 33, 43, 0.08);
+			color: var(--accent-dark);
+			padding: 0.45rem 0.9rem;
+			border-radius: 999px;
+			font-weight: 600;
+			font-size: 0.78rem;
+			letter-spacing: 0.12em;
+			text-transform: uppercase;
+			cursor: pointer;
+			transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+		}
+
+		.bio-text-toggle button[aria-pressed="true"] {
+			background: var(--accent);
+			border-color: var(--accent);
+			color: #fff;
+		}
+
+		.bio-text-content {
+			display: grid;
+			gap: 1.2rem;
+		}
+
+			.bio-caption {
+				position: absolute;
+				left: 1.2rem;
+				bottom: 1rem;
+				padding: 0.35rem 0.7rem;
+				border-radius: 999px;
+				background: rgba(20, 19, 18, 0.55);
+				color: #f6f6f6;
+				font-size: 0.84rem;
+				letter-spacing: 0.04em;
+				backdrop-filter: blur(6px);
+			}
+
+			.timeline {
+				list-style: none;
+				margin: 2.2rem 0 0;
+				padding: 0;
+				border-left: 1px solid var(--border);
+			}
+
+			.timeline li {
+				padding: 0 0 1.8rem 1.4rem;
+				position: relative;
+			}
+
+			.timeline li::before {
+				content: "";
+				position: absolute;
+				left: -7px;
+				top: 0.35rem;
+				width: 12px;
+				height: 12px;
+				border-radius: 50%;
+				background: var(--accent);
+			}
+
+			.timeline-year {
+				display: block;
+				font-size: 0.82rem;
+				font-weight: 600;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+				color: var(--accent);
+			}
+
+			.timeline h3 {
+				margin: 0.35rem 0;
+				font-family: var(--font-serif);
+				font-size: 1.4rem;
+			}
+
+			.timeline p {
+				margin: 0;
+				color: var(--muted);
+			}
+
+			.awards-grid {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+				gap: clamp(1.6rem, 4vw, 2.4rem);
+				margin-top: 2.2rem;
+			}
+
+			.award-card {
+				display: grid;
+				grid-template-rows: auto 1fr;
+				background: var(--bg);
+				border: 1px solid var(--border);
+				border-radius: 20px;
+				padding: 1.2rem;
+				box-shadow: 0 28px 60px rgba(0, 0, 0, 0.08);
+			}
+
+			.award-card img {
+				width: 100%;
+				height: 220px;
+				object-fit: cover;
+				border-radius: 16px;
+				box-shadow: 0 18px 36px rgba(0, 0, 0, 0.12);
+			}
+
+			.award-content {
+				padding: 1.2rem 0 0;
+				display: grid;
+				gap: 0.55rem;
+				text-align: center;
+			}
+
+			.award-year {
+				font-size: 0.8rem;
+				font-weight: 600;
+				letter-spacing: 0.12em;
+				text-transform: uppercase;
+				color: var(--accent);
+				justify-self: center;
+			}
+
+			.award-title {
+				font-family: var(--font-serif);
+				font-size: 1.2rem;
+				margin: 0;
+				color: var(--text);
+			}
+
+			.award-description {
+				margin: 0;
+				color: var(--muted);
+				font-size: 0.95rem;
+			}
+
+			.discography-timeline {
+				--timeline-offset: clamp(52px, 8vw, 72px);
+				position: relative;
+				margin: clamp(2.2rem, 6vw, 3rem) 0 0;
+				padding: 0;
+				list-style: none;
+				display: grid;
+				gap: clamp(2.2rem, 6vw, 3.4rem);
+			}
+
+			.discography-timeline::before {
+				content: "";
+				position: absolute;
+				left: var(--timeline-offset);
+				top: 0;
+				bottom: 0;
+				width: 1px;
+				background: var(--border);
+			}
+
+			.album-entry {
+				position: relative;
+				display: grid;
+				grid-template-columns: clamp(110px, 10vw, 140px) clamp(140px, 20vw, 200px) minmax(0, 1fr);
+				gap: clamp(1rem, 4vw, 2.4rem);
+				align-items: center;
+				padding-left: calc(var(--timeline-offset) + clamp(0.8rem, 2.5vw, 2rem));
+			}
+
+			.album-entry::before {
+				content: "";
+				position: absolute;
+				left: var(--timeline-offset);
+				top: 0;
+				width: 9px;
+				height: 9px;
+				border-radius: 50%;
+				background: var(--accent);
+				transform: translate(-50%, 0);
+			}
+
+			.album-entry-year {
+				font-family: var(--font-serif);
+				font-size: clamp(2.2rem, 6vw, 3rem);
+				line-height: 1;
+				color: var(--accent);
+			}
+
+			.album-entry-cover {
+				position: relative;
+				margin: 0;
+				border-radius: 12px;
+				overflow: hidden;
+				box-shadow: 0 22px 54px rgba(0, 0, 0, 0.16);
+				aspect-ratio: 1 / 1;
+				width: clamp(140px, 20vw, 200px);
+			}
+
+			.album-entry-cover img {
+				display: block;
+				width: 100%;
+				height: 100%;
+				object-fit: cover;
+			}
+
+			.album-entry-cover figcaption {
+				position: absolute;
+				left: 0.85rem;
+				bottom: 0.8rem;
+				padding: 0.25rem 0.65rem;
+				border-radius: 999px;
+				background: rgba(20, 19, 18, 0.7);
+				color: #f4f4f4;
+				font-size: 0.75rem;
+				letter-spacing: 0.08em;
+				text-transform: uppercase;
+			}
+
+			.album-entry-body {
+				display: grid;
+				gap: 0.9rem;
+			}
+
+			.album-entry-title {
+				margin: 0;
+				font-family: var(--font-serif);
+				font-size: clamp(1.6rem, 4vw, 2.2rem);
+			}
+
+		.album-entry-description {
+			margin: 0;
+			color: var(--text);
+			font-size: 0.98rem;
+			text-align: justify;
+			text-justify: inter-word;
+		}
+
+		.album-entry-links {
+			display: flex;
+			flex-wrap: wrap;
+			gap: 0.85rem;
+			font-size: 0.9rem;
+			justify-content: center;
+		}
+
+			.album-entry-links a {
+				color: var(--accent-dark);
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 2.4rem;
+				height: 2.4rem;
+				border-radius: 50%;
+				border: 1px solid var(--border);
+				background: var(--bg);
+				box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+				transition: transform 160ms ease, box-shadow 160ms ease;
+			}
+
+			.album-entry-links a:hover,
+			.album-entry-links a:focus-visible {
+				transform: translateY(-2px);
+				box-shadow: 0 8px 18px rgba(0, 0, 0, 0.12);
+			}
+
+			.platform-icon {
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 1.2rem;
+				height: 1.2rem;
+			}
+
+			.platform-icon img {
+				width: 100%;
+				height: 100%;
+				object-fit: contain;
+			}
+
+			.platform-icon img {
+				width: 100%;
+				height: 100%;
+				object-fit: contain;
+							}
+
+		.contact-panel {
+			margin-top: 2rem;
+			padding: clamp(1.4rem, 3.8vw, 2.2rem);
+			border: 1px solid var(--border);
+			border-radius: 20px;
+			background: linear-gradient(145deg, rgba(180, 31, 44, 0.04), rgba(255, 255, 255, 0.9));
+		}
+
+			.promoter-list {
+				margin: 0;
+				padding: 0;
+				list-style: none;
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+				gap: clamp(0.8rem, 2vw, 1.1rem);
+			}
+
+			.promoter-item {
+				padding: 1rem 1.2rem;
+				border-radius: 16px;
+				border: 1px solid rgba(20, 19, 18, 0.12);
+				background: rgba(255, 255, 255, 0.86);
+				box-shadow: 0 8px 18px rgba(20, 19, 18, 0.08);
+				display: grid;
+				gap: 0.35rem;
+				text-align: left;
+			}
+
+			.promoter-label {
+				font-size: 0.74rem;
+				letter-spacing: 0.16em;
+				text-transform: uppercase;
+				color: rgba(20, 19, 18, 0.62);
+				font-weight: 600;
+			}
+
+			.promoter-name {
+				font-weight: 600;
+				color: var(--text);
+			}
+
+			.promoter-contact {
+				color: var(--accent-dark);
+				font-weight: 600;
+				text-decoration: none;
+				word-break: break-word;
+			}
+
+			.promoter-contact:hover,
+			.promoter-contact:focus-visible {
+				color: var(--accent);
+			}
+
+		footer {
+			border-top: 1px solid var(--border);
+			padding: 3rem 0 3.4rem;
+			color: var(--muted);
+			font-size: 0.92rem;
+			background: var(--bg);
+		}
+
+			footer .container {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				flex-wrap: wrap;
+				gap: 1rem;
+			}
+
+			footer a {
+				color: var(--accent-dark);
+			}
+
+		@media (max-width: 960px) {
+			.top-bar {
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 0.75rem;
+			}
+
+			.nav-toggle {
+				display: inline-flex;
+			}
+
+			nav {
+				width: 100%;
+				display: none;
+				flex-basis: 100%;
+				margin-top: 0.75rem;
+				padding-top: 0.75rem;
+				border-top: 1px solid var(--border);
+			}
+
+			nav.is-open {
+				display: block;
+			}
+
+			nav ul {
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 0.75rem 1.25rem;
+			}
+
+			.hero {
+				grid-template-columns: 1fr;
+				padding-top: 2rem;
+			}
+
+			.hero-image {
+				min-height: clamp(18rem, 60vw, 26rem);
+			}
+
+			.bio-visual {
+				justify-items: center;
+			}
+
+			.bio-gallery {
+				justify-content: center;
+			}
+
+			.agenda-layout {
+				gap: 2rem;
+			}
+
+			.agenda-grid {
+				grid-template-columns: 1fr;
+			}
+
+			.agenda-actions {
+				justify-content: flex-start;
+			}
+		}
+
+		@media (max-width: 640px) {
+			h1 {
+				font-size: clamp(2.4rem, 9vw, 3.1rem);
+			}
+
+			.hero-body {
+				align-items: center;
+				text-align: center;
+				gap: 1.2rem;
+			}
+
+			.hero-body p {
+				text-align: center;
+			}
+
+			.hero-milestones {
+				display: none;
+			}
+
+			.hero-actions {
+				justify-content: center;
+			}
+
+			.hero-image {
+				min-height: clamp(18rem, 70vw, 24rem);
+			}
+
+			nav ul {
+				flex-direction: column;
+				align-items: flex-start;
+				gap: 0.6rem;
+				padding: 0;
+			}
+
+			.agenda-intro {
+				padding: 1.6rem;
+				gap: 1.5rem;
+			}
+
+			.agenda-actions {
+				flex-direction: column;
+				align-items: stretch;
+			}
+
+			.agenda-actions .button,
+			.agenda-actions .button-primary {
+				width: 100%;
+				justify-content: center;
+			}
+
+			.agenda-card {
+				padding: 1.3rem;
+				gap: 1rem;
+				margin: 0 auto;
+				width: min(100%, 360px);
+			}
+
+			.agenda-card-media {
+				aspect-ratio: 3 / 2;
+			}
+
+			.bio-media {
+				min-height: clamp(20rem, 70vw, 26rem);
+			}
+
+			.bio-gallery {
+				justify-content: center;
+			}
+
+			.bio-thumb {
+				width: 64px;
+				height: 64px;
+			}
+
+			.bio-text-toggle {
+				justify-content: center;
+			}
+
+			.bio-text {
+				text-align: left;
+			}
+
+			.timeline {
+				margin-top: 1.4rem;
+			}
+
+			.discography-timeline {
+				--timeline-offset: 0px;
+			}
+
+			.album-entry {
+				grid-template-columns: 1fr;
+				text-align: center;
+				padding-left: 0;
+				gap: 1rem;
+			}
+
+			.album-entry-cover {
+				margin: 0 auto;
+			}
+
+			.award-card {
+				margin: 0 auto;
+				text-align: center;
+			}
+
+			.contact-panel {
+				padding: 1.5rem 1.2rem;
+			}
+
+			.promoter-list {
+				grid-template-columns: 1fr;
+			}
+
+			.promoter-item {
+				width: 100%;
+			}
+
+			.awards-grid {
+				grid-template-columns: 1fr;
+			}
+
+		.footer .container,
+		footer .container {
+			flex-direction: column;
+			text-align: center;
+			gap: 1.4rem;
+			padding: 0 1.4rem;
+		}
+	}
+
+	@media (max-width: 360px) {
+		.promoter-item {
+			padding: 0.9rem 1rem;
+		}
+
+	.bio-thumb {
+		width: 56px;
+		height: 56px;
+		flex: 0 0 56px;
+	}
+
+		footer .container {
+			gap: 1rem;
+		}
+	}
+
+		@media (max-width: 480px) {
+			.top-bar {
+				gap: 0.5rem;
+			}
+
+			.hero-actions {
+				flex-direction: column;
+				gap: 0.75rem;
+			}
+
+			.hero-actions .button,
+			.hero-actions .button-primary {
+				width: 100%;
+			}
+
+			.agenda-card {
+				padding: 1.1rem;
+			}
+
+			.agenda-card-date {
+				bottom: 12px;
+				left: 12px;
+			}
+
+			.bio-text-toggle {
+				flex-wrap: wrap;
+			}
+
+			.promoter-list {
+				align-items: stretch;
+			}
+		}
+
+			@media (prefers-reduced-motion: reduce) {
+				*,
+				*:before,
+				*:after {
+					animation-duration: 0.01ms !important;
+					animation-iteration-count: 1 !important;
+					transition-duration: 0.01ms !important;
+					scroll-behavior: auto !important;
+				}
+
+				.bio-slide {
+					animation: none !important;
+					opacity: 0 !important;
+					transform: none !important;
+				}
+
+				.bio-slide:first-of-type {
+					opacity: 1 !important;
+				}
+			}
+		</style>
+	</head>
+	<body>
+		<header id="inicio">
+			<div class="container">
+			<div class="top-bar">
+				<a class="brand" href="#inicio">Nombre del Artista</a>
+		<button class="nav-toggle" type="button" aria-expanded="false" aria-controls="primary-nav">
+			<span class="nav-toggle-bar" aria-hidden="true"></span>
+			<span class="sr-only">Abrir menú</span>
+		</button>
+					<nav id="primary-nav" aria-label="Navegación principal">
+						<ul>
+							<li><a href="#biografia">Biografía</a></li>
+							<li><a href="#agenda">Agenda</a></li>
+							<li><a href="#trayectoria">Trayectoria</a></li>
+							<li><a href="#reconocimientos">Premios</a></li>
+							<li><a href="#discografia">Discografía</a></li>
+							<li><a href="#contacto">Contacto</a></li>
+						</ul>
+					</nav>
+				</div>
+
+				<div class="hero">
+					<div class="hero-body">
+						<span class="hero-kicker">Plantilla editable para artista</span>
+						<h1>Nombre del Artista</h1>
+						<p style="text-align: justify;">
+							Resumen breve del artista. Sustituye este texto por una descripcion clara de propuesta, trayectoria y estilo.
+						</p>
+						<ul class="hero-milestones">
+							<li>
+								<strong>Nuevo álbum</strong>
+								<span>
+									Ultimo lanzamiento · Plataforma principal ·
+									<a
+										href="https://open.spotify.com"
+										target="_blank"
+										rel="noreferrer"
+										>Spotify</a
+									>
+									·
+									<a
+										href="https://music.apple.com"
+										target="_blank"
+										rel="noreferrer"
+										>Apple Music</a
+									>
+								</span>
+							</li>
+							<li>
+								<strong>Próximo concierto</strong>
+								<span id="hero-next-event-text">{heroNextEventText}</span>
+							</li>
+							<li>
+								<strong>Masterclass</strong>
+								<span>Workshop / evento destacado · Fecha editable</span>
+							</li>
+						</ul>
+						
+					</div>
+					<figure class="hero-image">
+						<img src={heroImage} alt={heroImageAlt} loading="eager" decoding="async" />
+					</figure>
+				</div>
+			</div>
+		</header>
+
+		<main>
+			<section id="agenda" aria-labelledby="agenda-heading">
+				<div class="container">
+					<div class="section-header">
+						<h2 id="agenda-heading">Agenda</h2>
+						<p>Proximas actuaciones confirmadas y fechas recientes del artista.</p>
+					</div>
+					<div class="agenda-layout">
+						<div class="agenda-intro">
+							<p class="agenda-note">
+								Las fechas pueden ajustarse según la disponibilidad. Escríbenos para coordinar
+								conciertos, festivales, grabaciones o masterclasses personalizadas.
+							</p>
+							<div class="agenda-actions">
+								<a class="button button-primary" href="#contacto">Solicitar disponibilidad</a>
+								
+							</div>
+						</div>
+						{agendaEvents.length ? (
+							<div class="agenda-grid" role="list">
+								{agendaEvents.map((event) => (
+									<article class="agenda-card" role="listitem">
+										<figure class="agenda-card-media">
+											<img
+												src={event.image}
+												alt={`Cartel promocional de ${event.title}`}
+												loading="lazy"
+												decoding="async"
+											/>
+											<span class="agenda-card-date">
+												<span class="agenda-card-day">{event.dayLabel}</span>
+												<span class="agenda-card-month">{event.monthLabel}</span>
+											</span>
+										</figure>
+										<div class="agenda-card-content">
+											<p class="agenda-card-city">
+												{event.locationSummary || event.city || event.venue || "Ubicación por confirmar"}
+											</p>
+											<h3 class="agenda-card-title">{event.title}</h3>
+											{event.locationDetail && event.locationDetail !== event.locationSummary ? (
+												<p class="agenda-card-meta">{event.locationDetail}</p>
+											) : null}
+											<p class="agenda-card-meta">
+												{event.longDate}
+												{event.timeLabel ? ` · ${event.timeLabel}` : ""}
+											</p>
+											{event.description ? (
+												<p class="agenda-card-description">{event.description}</p>
+											) : null}
+										</div>
+									</article>
+								))}
+							</div>
+						) : (
+							<div class="agenda-empty">
+								<p>No hay fechas públicas confirmadas por ahora. Escríbenos para recibir información personalizada.</p>
+							</div>
+						)}
+					</div>
+				</div>
+			</section>
+			<section id="biografia" aria-labelledby="biografia-heading">
+				<div class="container">
+					<div class="section-header">
+						<h2 id="biografia-heading">Biografía</h2>
+					</div>
+		<div class="bio-layout">
+			<div class="bio-text">
+				<div class="bio-text-toggle" role="group" aria-label="Cambiar idioma biografía">
+					<button type="button" id="bio-toggle-es" aria-pressed="true">ESPAÑOL</button>
+					<button type="button" id="bio-toggle-en" aria-pressed="false">ENGLISH</button>
+				</div>
+				<div class="bio-text-content" id="bio-text-es">
+					<p>
+						Este bloque es de ejemplo. Sustituye aqui la biografia oficial en espanol con los hitos
+						principales del artista.
+					</p>
+					<p>
+						Puedes dividir el relato por etapas: inicios, evolucion creativa, colaboraciones y logros.
+					</p>
+					<p>
+						Mantener entre tres y cinco parrafos suele funcionar bien para prensa y programacion.
+					</p>
+				</div>
+				<div class="bio-text-content" id="bio-text-en" hidden>
+					<p>
+						This is placeholder copy. Replace it with the official English bio for the artist.
+					</p>
+					<p>
+						Keep it concise and structured around artistic identity, milestones and touring profile.
+					</p>
+					<p>
+						You can also add press highlights, collaborations and latest releases.
+					</p>
+				</div>
+						</div>
+						<div class="bio-visual">
+							<div class="bio-media" data-bio-gallery aria-label="Retrato del artista">
+								<img
+									data-bio-image
+									src={bioImages[0]?.src}
+									alt={bioImages[0]?.alt ?? "Retrato del artista"}
+									loading="lazy"
+									decoding="async"
+								/>
+								<span
+									class="bio-caption"
+									data-bio-caption
+									hidden={!bioImages[0]?.caption}
+								>
+									{bioImages[0]?.caption ?? ""}
+								</span>
+							</div>
+				{bioImages.length > 1 ? (
+					<div class="bio-gallery" role="list">
+						{bioImages.map((item, index) => (
+							<button
+								class="bio-thumb"
+								type="button"
+								data-bio-thumb
+								data-src={item.src}
+								data-alt={item.alt}
+								data-caption={item.caption ?? ""}
+								role="listitem"
+								aria-pressed={index === 0}
+								aria-label={`Ver imagen ${index + 1}: ${item.alt}`}
+							>
+								<img src={item.src} alt="" loading="lazy" decoding="async" />
+							</button>
+						))}
+					</div>
+				) : null}
+						</div>
+					</div>
+				</div>
+			</section>
+
+			<section id="trayectoria" aria-labelledby="trayectoria-heading">
+				<div class="container">
+					<div class="section-header">
+						<h2 id="trayectoria-heading">Trayectoria escénica</h2>
+						<p>
+							Una seleccion de hitos recientes para presentar la trayectoria del artista.
+						</p>
+					</div>
+					<ol class="timeline">
+						<li>
+							<span class="timeline-year">2026</span>
+							<h3>Gira actual</h3>
+							<p>Describe aqui territorios, formato de show y equipo artistico.</p>
+						</li>
+						<li>
+							<span class="timeline-year">2024</span>
+							<h3>Lanzamiento destacado</h3>
+							<p>Incluye datos clave del lanzamiento y su impacto.</p>
+						</li>
+						<li>
+							<span class="timeline-year">2022</span>
+							<h3>Colaboracion relevante</h3>
+							<p>Espacio para colaboraciones, festivales o producciones especiales.</p>
+						</li>
+						<li>
+							<span class="timeline-year">2020</span>
+							<h3>Primer gran hito</h3>
+							<p>Referencia a un logro fundacional de la carrera.</p>
+						</li>
+					</ol>
+				</div>
+			</section>
+
+			<section id="reconocimientos" aria-labelledby="reconocimientos-heading">
+				<div class="container">
+					<div class="section-header">
+						<h2 id="reconocimientos-heading">Premios y distinciones</h2>
+						<p>Reconocimientos y menciones relevantes de la carrera artistica.</p>
+					</div>
+					<div class="awards-grid">
+						{awards.map((award) => (
+							<article class="award-card">
+								<img src={award.image} alt={award.alt} loading="lazy" decoding="async" />
+								<div class="award-content">
+									<span class="award-year">{award.year}</span>
+									<h3 class="award-title">{award.title}</h3>
+									<p class="award-description">{award.description}</p>
+								</div>
+							</article>
+						))}
+					</div>
+				</div>
+			</section>
+
+			<section id="discografia" aria-labelledby="discografia-heading">
+				<div class="container">
+					<div class="section-header">
+						<h2 id="discografia-heading">Discografía destacada</h2>
+						<p>Lanzamientos clave para resumir la evolucion del proyecto artistico.</p>
+					</div>
+					<ol class="discography-timeline">
+						{discography.map((album) => (
+							<li class="album-entry">
+								<div class="album-entry-year">{album.year}</div>
+								<figure class="album-entry-cover">
+									<img src={album.cover} alt={album.alt} loading="lazy" decoding="async" />
+									<figcaption>{album.label}</figcaption>
+								</figure>
+					<div class="album-entry-body">
+						<h3 class="album-entry-title">{album.title}</h3>
+						<p class="album-entry-description">{album.description}</p>
+						<div class="album-entry-links">
+							{album.links.map((link) => (
+								<a
+									href={link.url}
+									target="_blank"
+												rel="noreferrer"
+												aria-label={`Abrir ${link.label}`}
+												title={link.label}
+											>
+												<span class="platform-icon" aria-hidden="true">
+													<img
+														src={platformIconSrc[link.label] ?? platformIconSrc.default}
+														alt=""
+														loading="lazy"
+														decoding="async"
+													/>
+												</span>
+												<span class="sr-only">{link.label}</span>
+											</a>
+										))}
+									</div>
+								</div>
+							</li>
+						))}
+					</ol>
+				</div>
+			</section>
+
+				<section id="contacto" aria-labelledby="contacto-heading">
+					<div class="container">
+						<div class="section-header">
+							<h2 id="contacto-heading">Contacto de booking</h2>
+							<p>Completa esta seccion con contactos de contratacion por territorio o mercado.</p>
+						</div>
+						<div class="contact-panel">
+							<ul class="promoter-list">
+								{promoterContacts.map((promoter) => (
+									<li class="promoter-item" key={promoter.label}>
+										<span class="promoter-label">{promoter.label}</span>
+										{promoter.name ? <span class="promoter-name">{promoter.name}</span> : null}
+										{promoter.contacts?.map((contact) => (
+											<a
+												class="promoter-contact"
+												href={contact.href}
+												target="_blank"
+												rel="noreferrer"
+												key={contact.href}
+											>
+												{contact.value}
+											</a>
+										))}
+								</li>
+							))}
+						</ul>
+					</div>
+				</div>
+			</section>
+	</main>
+
+	<footer>
+		<div class="container">
+			<span>© {currentYear} Nombre del Artista. Todos los derechos reservados.</span>
+			<a href="#inicio">Volver al inicio</a>
+		</div>
+	</footer>
+	<script type="module">
+		const navToggle = document.querySelector(".nav-toggle");
+	const primaryNav = document.querySelector("#primary-nav");
+	const bioToggleEs = document.querySelector("#bio-toggle-es");
+	const bioToggleEn = document.querySelector("#bio-toggle-en");
+	const bioTextEs = document.querySelector("#bio-text-es");
+	const bioTextEn = document.querySelector("#bio-text-en");
+	const bioThumbButtons = Array.from(document.querySelectorAll("[data-bio-thumb]"));
+	const bioMediaImage = document.querySelector("[data-bio-image]");
+	const bioMediaCaption = document.querySelector("[data-bio-caption]");
+
+		const toggleNavigation = () => {
+			if (!navToggle || !primaryNav) return;
+			const expanded = navToggle.getAttribute("aria-expanded") === "true";
+			const next = !expanded;
+			navToggle.setAttribute("aria-expanded", String(next));
+			primaryNav.classList.toggle("is-open", next);
+		};
+
+		const setBioLanguage = (language) => {
+			if (!bioToggleEs || !bioToggleEn || !bioTextEs || !bioTextEn) return;
+			const isSpanish = language === "es";
+			bioToggleEs.setAttribute("aria-pressed", String(isSpanish));
+			bioToggleEn.setAttribute("aria-pressed", String(!isSpanish));
+			if (isSpanish) {
+				bioTextEs.removeAttribute("hidden");
+				bioTextEn.setAttribute("hidden", "true");
+			} else {
+				bioTextEn.removeAttribute("hidden");
+				bioTextEs.setAttribute("hidden", "true");
+			}
+		};
+
+	bioToggleEs?.addEventListener("click", () => setBioLanguage("es"));
+	bioToggleEn?.addEventListener("click", () => setBioLanguage("en"));
+	navToggle?.addEventListener("click", toggleNavigation);
+
+	const selectBioThumbnail = (button) => {
+		if (!(button instanceof HTMLButtonElement)) return;
+		if (!(bioMediaImage instanceof HTMLImageElement)) return;
+		const nextSrc = button.getAttribute("data-src") ?? "";
+		const nextAlt = button.getAttribute("data-alt") ?? "";
+		const nextCaption = button.getAttribute("data-caption") ?? "";
+
+		if (nextSrc) {
+			bioMediaImage.src = nextSrc;
+		}
+		bioMediaImage.alt = nextAlt;
+
+		if (bioMediaCaption instanceof HTMLElement) {
+			if (nextCaption) {
+				bioMediaCaption.textContent = nextCaption;
+				bioMediaCaption.hidden = false;
+			} else {
+				bioMediaCaption.textContent = "";
+				bioMediaCaption.hidden = true;
+			}
+		}
+
+		bioThumbButtons.forEach((thumb) => {
+			thumb.setAttribute("aria-pressed", String(thumb === button));
+		});
+	};
+
+	bioThumbButtons.forEach((button) => {
+		if (button instanceof HTMLButtonElement) {
+			button.addEventListener("click", () => selectBioThumbnail(button));
+		}
+	});
+
+	setBioLanguage("es");
+	</script>
+</body>
+</html>

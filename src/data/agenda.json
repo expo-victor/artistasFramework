@@ -1,0 +1,11 @@
+[
+  {
+    "id": "evento-demo-2026-04-20",
+    "title": "Evento demo",
+    "date": "2026-04-20",
+    "time": "21:00",
+    "location": "Teatro Principal, Ciudad",
+    "description": "Ejemplo de evento para la plantilla.",
+    "image": "https://images.unsplash.com/photo-1516280440614-37939bbacd81?auto=format&fit=crop&w=1600&q=80"
+  }
+]
